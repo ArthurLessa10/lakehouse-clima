@@ -1,0 +1,93 @@
+bundle:
+  name: lakehouse-clima
+
+resources:
+  jobs:
+    pipeline_clima:
+      name: pipeline_clima
+      max_concurrent_runs: 1
+      parameters:
+        - name: ano
+          default: "2025"
+        - name: extrair
+          default: "nao"
+      tasks:
+        # 5 tasks Bronze em paralelo (mesmo notebook parametrizado por cidade)
+        - task_key: bronze_manaus
+          notebook_task:
+            notebook_path: ./notebooks/01_bronze_ingestao.py
+            base_parameters:
+              cidade: manaus
+        - task_key: bronze_salvador
+          notebook_task:
+            notebook_path: ./notebooks/01_bronze_ingestao.py
+            base_parameters:
+              cidade: salvador
+        - task_key: bronze_brasilia
+          notebook_task:
+            notebook_path: ./notebooks/01_bronze_ingestao.py
+            base_parameters:
+              cidade: brasilia
+        - task_key: bronze_sao_paulo
+          notebook_task:
+            notebook_path: ./notebooks/01_bronze_ingestao.py
+            base_parameters:
+              cidade: sao_paulo
+        - task_key: bronze_curitiba
+          notebook_task:
+            notebook_path: ./notebooks/01_bronze_ingestao.py
+            base_parameters:
+              cidade: curitiba
+
+        # 5 tasks Silver em sequência: todas fazem MERGE na mesma tabela clima.silver.medicoes_horarias
+        - task_key: silver_manaus
+          depends_on:
+            - task_key: bronze_manaus
+          notebook_task:
+            notebook_path: ./notebooks/02_silver.py
+            base_parameters:
+              cidade: manaus
+        - task_key: silver_salvador
+          depends_on:
+            - task_key: bronze_salvador
+            - task_key: silver_manaus
+          notebook_task:
+            notebook_path: ./notebooks/02_silver.py
+            base_parameters:
+              cidade: salvador
+        - task_key: silver_brasilia
+          depends_on:
+            - task_key: bronze_brasilia
+            - task_key: silver_salvador
+          notebook_task:
+            notebook_path: ./notebooks/02_silver.py
+            base_parameters:
+              cidade: brasilia
+        - task_key: silver_sao_paulo
+          depends_on:
+            - task_key: bronze_sao_paulo
+            - task_key: silver_brasilia
+          notebook_task:
+            notebook_path: ./notebooks/02_silver.py
+            base_parameters:
+              cidade: sao_paulo
+        - task_key: silver_curitiba
+          depends_on:
+            - task_key: bronze_curitiba
+            - task_key: silver_sao_paulo
+          notebook_task:
+            notebook_path: ./notebooks/02_silver.py
+            base_parameters:
+              cidade: curitiba
+
+        # Gold recalculada após todas as 5 capitais estarem atualizadas na Silver
+        - task_key: gold
+          depends_on:
+            - task_key: silver_curitiba
+          notebook_task:
+            notebook_path: ./notebooks/03_gold.py
+
+targets:
+  dev:
+    mode: development
+    default: true
